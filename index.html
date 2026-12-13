@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maiman's 1960 Ruby Laser — Interactive 3D Model | ComputeSignal</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b0f17; color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    #canvas-wrap { position: fixed; inset: 0; }
+
+    /* Top Title */
+    .hud-top {
+      position: fixed; top: 18px; left: 20px; right: 20px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10;
+    }
+    .title-card {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 12px; padding: 12px 16px;
+      max-width: 440px; pointer-events: auto;
+    }
+    .title-card h1 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: #f8fafc; }
+    .title-card p { font-size: 12.5px; color: #94a3b8; margin-top: 4px; line-height: 1.4; }
+    .brand-pill {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 999px; padding: 7px 14px;
+      font-size: 12px; font-weight: 600; color: #cbd5e1;
+      pointer-events: auto;
+    }
+
+    /* Part Info Card */
+    .info-card {
+      position: fixed; left: 20px; bottom: 88px;
+      width: min(360px, calc(100vw - 40px));
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      border-radius: 12px; padding: 13px 15px;
+      z-index: 10; transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .info-card.hidden { opacity: 0; pointer-events: none; transform: translateY(8px); }
+    .info-card .part-tag {
+      font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em;
+      color: #fb7185; font-weight: 700;
+    }
+    .info-card h2 { font-size: 15px; margin-top: 2px; color: #f8fafc; }
+    .info-card p { font-size: 12.5px; color: #cbd5e1; margin-top: 5px; line-height: 1.45; }
+
+    /* Bottom Control Bar */
+    .controls-bar {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 14px; padding: 8px 12px;
+      max-width: calc(100vw - 24px); z-index: 10;
+    }
+    .btn {
+      appearance: none; border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(30, 41, 59, 0.85); color: #e2e8f0;
+      padding: 7px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
+    }
+    .btn:hover { background: rgba(51, 65, 85, 0.95); border-color: rgba(148, 163, 184, 0.5); }
+    .btn.active { background: #e11d48; border-color: #fb7185; color: #fff; }
+    .btn.fire {
+      background: linear-gradient(135deg, #e11d48, #be123c);
+      border-color: #fda4af; color: #fff;
+      box-shadow: 0 0 18px rgba(225, 29, 72, 0.35);
+    }
+    .btn.fire:hover { filter: brightness(1.12); }
+
+    .slider-inline {
+      display: flex; align-items: center; gap: 7px; padding: 0 6px;
+      font-size: 12px; color: #cbd5e1;
+    }
+    .slider-inline input[type="range"] { width: 88px; accent-color: #fb7185; cursor: pointer; }
+
+    /* 3D Floating Labels & Leader Lines */
+    #leader-svg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+    #labels-layer { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+    .pin-label {
+      position: absolute; transform: translate(-50%, -50%);
+      background: rgba(15, 23, 42, 0.82); color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 600;
+      pointer-events: auto; cursor: pointer; white-space: nowrap;
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+    .pin-label:hover, .pin-label.selected {
+      background: #e11d48; border-color: #fda4af; transform: translate(-50%, -50%) scale(1.06);
+    }
+
+    /* Instrument Panel (Beam Profile + 1960 Oscilloscope) */
+    .scope-panel {
+      position: fixed; top: 18px; right: 20px; width: 292px;
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 14px; padding: 12px 13px;
+      z-index: 12; pointer-events: auto;
+    }
+    .scope-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 8px;
+    }
+    .scope-header span {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.07em; color: #94a3b8;
+    }
+    .regime-badge {
+      font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: rgba(100, 116, 139, 0.25); color: #cbd5e1;
+    }
+    .regime-badge.thresh { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+    .regime-badge.lasing { background: rgba(225, 29, 72, 0.28); color: #fda4af; }
+
+    .screen-box {
+      background: #05080f; border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 9px; overflow: hidden; margin-bottom: 10px; position: relative;
+    }
+    .screen-label {
+      position: absolute; top: 6px; left: 8px; right: 8px;
+      display: flex; justify-content: space-between;
+      font-size: 10px; font-weight: 600; color: #94a3b8; pointer-events: none;
+    }
+    .gain-tag {
+      background: rgba(15, 23, 42, 0.85); color: #a7f3d0;
+      padding: 1px 6px; border-radius: 4px; font-family: monospace; font-size: 10.5px;
+      border: 1px solid rgba(52, 211, 153, 0.3);
+    }
+    .preset-row {
+      display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px;
+    }
+    .preset-chip {
+      flex: 1; min-width: 44px; padding: 4px 4px; font-size: 10.5px; font-weight: 600;
+      border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(30, 41, 59, 0.8); color: #cbd5e1; cursor: pointer; text-align: center;
+    }
+    .preset-chip:hover { border-color: #fb7185; color: #fff; }
+    .preset-chip.active { background: #e11d48; border-color: #fda4af; color: #fff; }
+
+    /* Hidden Live Tuner (?edit=1) */
+    #tuner {
+      position: fixed; top: 72px; left: 20px; width: 265px; max-height: calc(100vh - 200px);
+      overflow-y: auto; background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(14px); border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 12px; padding: 12px 14px; z-index: 20; display: none;
+    }
+    #tuner.open { display: block; }
+    #tuner h3 { font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.06em; color: #fb7185; margin-bottom: 10px; }
+    .tune-row { margin-bottom: 9px; }
+    .tune-row label { display: flex; justify-content: space-between; font-size: 11.5px; color: #cbd5e1; margin-bottom: 3px; }
+    .tune-row input[type="range"] { width: 100%; accent-color: #fb7185; }
+    .tune-actions { display: flex; gap: 6px; margin-top: 10px; }
+    .tune-actions .btn { flex: 1; font-size: 11.5px; padding: 6px 8px; text-align: center; }
+
+    @media (max-width: 760px) {
+      .title-card p { display: none; }
+      .brand-pill { display: none; }
+      .scope-panel { width: 230px; padding: 9px; top: 10px; right: 10px; }
+      .info-card { bottom: 124px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <svg id="leader-svg"></svg>
+  <div id="labels-layer"></div>
+
+  <div class="hud-top">
+    <div class="title-card">
+      <h1>Theodore Maiman's 1960 Ruby Laser</h1>
+      <p>Drag to rotate, scroll to zoom. Dial the <strong>Flashlamp Energy</strong> below and hit <strong>Fire Pulse</strong> to cross the lasing threshold.</p>
+    </div>
+  </div>
+
+  <!-- Right-Side Detector Screen + 1960 Oscilloscope -->
+  <div class="scope-panel">
+    <div class="scope-header">
+      <span>Beam &amp; Scope (@ComputeSignal)</span>
+      <span class="regime-badge" id="regime-badge">Below Threshold</span>
+    </div>
+    <div class="screen-box">
+      <div class="screen-label">
+        <span>Target Beam Profile</span>
+        <span id="spot-tag">Diffuse Glow</span>
+      </div>
+      <canvas id="beam-canvas" width="264" height="146"></canvas>
+    </div>
+    <div class="screen-box" style="margin-bottom: 8px;">
+      <div class="screen-label">
+        <span>Oscilloscope (Maiman 1960)</span>
+        <span class="gain-tag" id="scope-gain">Fixed Y-Scale</span>
+      </div>
+      <canvas id="scope-canvas" width="264" height="122"></canvas>
+    </div>
+    <div class="preset-row" id="pump-presets">
+      <button class="preset-chip" data-pump="0.98">0.98×</button>
+      <button class="preset-chip" data-pump="1.00">1.00× Thresh</button>
+      <button class="preset-chip" data-pump="1.05">1.05×</button>
+      <button class="preset-chip active" data-pump="1.12">1.12×</button>
+      <button class="preset-chip" data-pump="2.70">2.70×</button>
+    </div>
+  </div>
+
+  <div id="info-card" class="info-card hidden">
+    <div class="part-tag" id="info-tag">Component</div>
+    <h2 id="info-title">Part Name</h2>
+    <p id="info-desc">Description</p>
+  </div>
+
+  <div class="controls-bar">
+    <select class="btn" id="view-select" aria-label="Laser View">
+      <option value="cutaway" selected>View: Cutaway</option>
+      <option value="assembled">View: Assembled</option>
+      <option value="exploded">View: Exploded</option>
+    </select>
+    <div class="slider-inline">
+      <span>Flash Pump: <strong id="pump-readout" style="color:#fda4af;">1.12×</strong></span>
+      <input type="range" id="pump-slider" min="0.50" max="2.70" step="0.01" value="1.12" />
+    </div>
+    <button class="btn fire" id="btn-fire">Fire Pulse</button>
+  </div>
+
+  <!-- Live Tuner: only shown when URL has ?edit=1 -->
+  <div id="tuner">
+    <h3>Model Tuner (?edit=1)</h3>
+    <div id="tuner-fields"></div>
+    <div class="tune-actions">
+      <button class="btn" id="btn-copy-json">Copy PARAMS</button>
+      <button class="btn" id="btn-reset-params">Reset</button>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    // =========================================================================
+    // EASY MODEL PARAMETERS — edit these numbers directly, or open ?edit=1
+    // =========================================================================
+    const DEFAULT_PARAMS = {
+      rubyRadius: 0.48,
+      rubyLength: 3.1,
+      coilRadius: 0.88,
+      coilTubeRadius: 0.14,
+      coilTurns: 3.6,
+      coilLength: 2.65,
+      housingRadius: 1.52,
+      housingLength: 3.55,
+      cutawayAngleDeg: 135,   // 0 = full closed cylinder, 135 = classic cutaway
+      explodeDistance: 3.4,
+      metalRoughness: 0.24,
+      rubyOpacity: 0.88,
+      beamLength: 8.5,
+    };
+    const PARAMS = { ...DEFAULT_PARAMS };
+
+    // =========================================================================
+    // SCENE, CAMERA, RENDERER, STUDIO LIGHTING
+    // =========================================================================
+    const wrap = document.getElementById("canvas-wrap");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0f17);
+    scene.fog = new THREE.FogExp2(0x0b0f17, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 120);
+    camera.position.set(-5.8, 3.2, 7.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 3.2;
+    controls.maxDistance = 24;
+    controls.target.set(2.4, -0.1, 0);
+
+    // Subtle studio lights
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.75));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    keyLight.position.set(7, 10, 8);
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 1.05);
+    fillLight.position.set(-8, 4, -6);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xfda4af, 0.75);
+    rimLight.position.set(2, -5, -7);
+    scene.add(rimLight);
+
+    // Dynamic lights for laser pulse
+    const flashLight = new THREE.PointLight(0xe0f2fe, 0, 12, 1.4);
+    flashLight.position.set(0, 0, 0);
+    scene.add(flashLight);
+
+    const beamLight = new THREE.PointLight(0xff1e4d, 0, 14, 1.4);
+    beamLight.position.set(4.5, 0, 0);
+    scene.add(beamLight);
+
+    // Subtle reference grid
+    const grid = new THREE.GridHelper(28, 28, 0x1e293b, 0x111827);
+    grid.position.y = -2.35;
+    scene.add(grid);
+
+    // =========================================================================
+    // PART METADATA FOR CLICKABLE ANNOTATIONS
+    // =========================================================================
+    const PARTS_INFO = {
+      ruby: {
+        tag: "Gain Medium",
+        title: "Synthetic Pink Ruby Rod (Cr3+ in Al2O3)",
+        desc: "A fingernail-sized synthetic ruby crystal. Chromium ions inside absorb green/blue flashlamp light and store energy until stimulated emission fires a 694.3 nm deep-red pulse."
+      },
+      mirrorRear: {
+        tag: "Optical Cavity (Back)",
+        title: "100% Reflective Silver Mirror",
+        desc: "Evaporated silver coating polished flat onto the rear face of the ruby rod. Bounces photons straight back through the crystal so they multiply."
+      },
+      mirrorFront: {
+        tag: "Optical Cavity (Output)",
+        title: "95% Reflective Output Coupler",
+        desc: "A slightly thinner silver mirror on the front face. Reflects ~95% of photons back for amplification while letting ~5% escape as the laser beam."
+      },
+      coil: {
+        tag: "Optical Pump",
+        title: "Helical Xenon Flashlamp",
+        desc: "A coiled quartz flash tube (pulled from a commercial photography catalog). High-voltage capacitors fire a blinding burst of light to pump >50% of chromium atoms at once."
+      },
+      housing: {
+        tag: "Pumping Cavity",
+        title: "Polished Aluminum Reflecting Cylinder",
+        desc: "A machined aluminum sleeve whose mirror-smooth inner wall traps flashlamp light and bounces it back into the ruby rod from all sides."
+      },
+      mount: {
+        tag: "Chassis & Holder",
+        title: "White Delrin Cradle & Metal Rod Flange",
+        desc: "Insulating white polymer block with terminal screws for the high-voltage flash leads, plus the stepped stainless holder clamping the ruby rod on center."
+      },
+      beam: {
+        tag: "Output (694.3 nm)",
+        title: "First Coherent Red Laser Beam",
+        desc: "On May 16, 1960, a narrow deep-red pulse spiked out of this assembly, beating Bell Labs and launching a $24B+ industry."
+      }
+    };
+
+    // =========================================================================
+    // PROCEDURAL BUILDER (Rebuilds cleanly whenever PARAMS change)
+    // =========================================================================
+    const rootGroup = new THREE.Group();
+    scene.add(rootGroup);
+
+    let housingGroup, coilGroup, rubyAssemblyGroup, mountGroup, beamGroup, targetGroup;
+    let coilMat, rubyMat, beamShaderMat, targetSpotMat;
+    let labelAnchors = [];
+
+    function createHelixCurve(radius, length, turns) {
+      class HelixCurve extends THREE.Curve {
+        getPoint(t) {
+          const angle = t * Math.PI * 2 * turns;
+          const x = (t - 0.5) * length;
+          const y = Math.cos(angle) * radius;
+          const z = Math.sin(angle) * radius;
+          return new THREE.Vector3(x, y, z);
+        }
+      }
+      return new HelixCurve();
+    }
+
+    function buildModel() {
+      while (rootGroup.children.length) rootGroup.remove(rootGroup.children[0]);
+      labelAnchors = [];
+
+      const aluMat = new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        metalness: 0.88,
+        roughness: PARAMS.metalRoughness,
+        side: THREE.DoubleSide,
+      });
+      const steelMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        metalness: 0.92,
+        roughness: 0.22,
+      });
+      const delrinMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        metalness: 0.05,
+        roughness: 0.48,
+      });
+      const mirrorMat = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        metalness: 1.0,
+        roughness: 0.04,
+      });
+      const copperMat = new THREE.MeshStandardMaterial({
+        color: 0xd97706,
+        metalness: 0.85,
+        roughness: 0.28,
+      });
+
+      rubyMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf43f5e,
+        emissive: 0x660018,
+        emissiveIntensity: 0.25,
+        roughness: 0.08,
+        metalness: 0.0,
+        transmission: 0.55,
+        thickness: 0.9,
+        ior: 1.76,
+        transparent: true,
+        opacity: PARAMS.rubyOpacity,
+      });
+
+      coilMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe,
+        emissive: 0xffffff,
+        emissiveIntensity: 0.0,
+        roughness: 0.06,
+        metalness: 0.0,
+        transmission: 0.82,
+        thickness: 0.35,
+        ior: 1.46,
+        transparent: true,
+        opacity: 0.9,
+      });
+
+      // 1. HOUSING GROUP (Aluminum Cylinder + End Flanges)
+      housingGroup = new THREE.Group();
+      const cutRad = THREE.MathUtils.degToRad(PARAMS.cutawayAngleDeg);
+      const thetaLength = Math.max(0.25, Math.PI * 2 - cutRad);
+      const thetaStart = cutRad * 0.5;
+
+      const outerGeo = new THREE.CylinderGeometry(
+        PARAMS.housingRadius, PARAMS.housingRadius, PARAMS.housingLength,
+        64, 1, true, thetaStart, thetaLength
+      );
+      outerGeo.rotateZ(Math.PI / 2);
+      housingGroup.add(new THREE.Mesh(outerGeo, aluMat));
+
+      const innerR = PARAMS.housingRadius - 0.14;
+      const innerGeo = new THREE.CylinderGeometry(
+        innerR, innerR, PARAMS.housingLength,
+        64, 1, true, thetaStart, thetaLength
+      );
+      innerGeo.rotateZ(Math.PI / 2);
+      housingGroup.add(new THREE.Mesh(innerGeo, aluMat));
+
+      // End rings (front & back)
+      const ringShape = new THREE.Shape();
+      ringShape.absarc(0, 0, PARAMS.housingRadius + 0.05, 0, Math.PI * 2, false);
+      const holePath = new THREE.Path();
+      holePath.absarc(0, 0, PARAMS.rubyRadius + 0.22, 0, Math.PI * 2, true);
+      ringShape.holes.push(holePath);
+
+      const capGeo = new THREE.ExtrudeGeometry(ringShape, { depth: 0.14, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02 });
+      capGeo.rotateY(Math.PI / 2);
+
+      const frontCap = new THREE.Mesh(capGeo, steelMat);
+      frontCap.position.x = PARAMS.housingLength / 2 - 0.05;
+      housingGroup.add(frontCap);
+
+      const backCap = new THREE.Mesh(capGeo, steelMat);
+      backCap.position.x = -PARAMS.housingLength / 2 - 0.09;
+      housingGroup.add(backCap);
+      rootGroup.add(housingGroup);
+
+      // 2. MOUNT GROUP (White Delrin cradle + 4 binding screws)
+      mountGroup = new THREE.Group();
+      const blockGeo = new THREE.BoxGeometry(PARAMS.housingLength + 1.5, 0.72, 1.05);
+      const block = new THREE.Mesh(blockGeo, delrinMat);
+      block.position.set(-0.2, -PARAMS.housingRadius - 0.18, -0.35);
+      mountGroup.add(block);
+
+      const screwGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.24, 16);
+      [-1.9, -0.65, 0.65, 1.9].forEach((sx) => {
+        const screw = new THREE.Mesh(screwGeo, steelMat);
+        screw.position.set(sx, -PARAMS.housingRadius + 0.25, -0.68);
+        mountGroup.add(screw);
+      });
+      rootGroup.add(mountGroup);
+
+      // 3. COIL GROUP (Helical Xenon Quartz Flashtube + Electrode Leads)
+      coilGroup = new THREE.Group();
+      const helixCurve = createHelixCurve(PARAMS.coilRadius, PARAMS.coilLength, PARAMS.coilTurns);
+      const tubeGeo = new THREE.TubeGeometry(helixCurve, 180, PARAMS.coilTubeRadius, 18, false);
+      coilGroup.add(new THREE.Mesh(tubeGeo, coilMat));
+
+      // Electrode stems & braided copper leads
+      const stemGeo = new THREE.CylinderGeometry(0.10, 0.10, 0.75, 16);
+      stemGeo.rotateZ(Math.PI / 2);
+      const pStart = helixCurve.getPoint(0);
+      const pEnd = helixCurve.getPoint(1);
+
+      const leftStem = new THREE.Mesh(stemGeo, coilMat);
+      leftStem.position.set(pStart.x - 0.35, pStart.y, pStart.z);
+      coilGroup.add(leftStem);
+
+      const rightStem = new THREE.Mesh(stemGeo, coilMat);
+      rightStem.position.set(pEnd.x + 0.35, pEnd.y, pEnd.z);
+      coilGroup.add(rightStem);
+
+      const wireGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.65, 10);
+      wireGeo.rotateZ(Math.PI / 2);
+      const wireL = new THREE.Mesh(wireGeo, copperMat);
+      wireL.position.set(pStart.x - 0.85, pStart.y, pStart.z);
+      coilGroup.add(wireL);
+
+      const wireR = new THREE.Mesh(wireGeo, copperMat);
+      wireR.position.set(pEnd.x + 0.85, pEnd.y, pEnd.z);
+      coilGroup.add(wireR);
+      rootGroup.add(coilGroup);
+
+      // 4. RUBY ASSEMBLY GROUP (Pink Crystal + Mirrors + Stepped Stainless Holder)
+      rubyAssemblyGroup = new THREE.Group();
+      const rubyGeo = new THREE.CylinderGeometry(PARAMS.rubyRadius, PARAMS.rubyRadius, PARAMS.rubyLength, 48);
+      rubyGeo.rotateZ(Math.PI / 2);
+      const rubyMesh = new THREE.Mesh(rubyGeo, rubyMat);
+      rubyAssemblyGroup.add(rubyMesh);
+
+      // 100% Rear Mirror & 95% Front Output Mirror
+      const mirGeo = new THREE.CylinderGeometry(PARAMS.rubyRadius * 1.005, PARAMS.rubyRadius * 1.005, 0.035, 48);
+      mirGeo.rotateZ(Math.PI / 2);
+
+      const rearMirror = new THREE.Mesh(mirGeo, mirrorMat);
+      rearMirror.position.x = -PARAMS.rubyLength / 2 - 0.015;
+      rubyAssemblyGroup.add(rearMirror);
+
+      const frontMirror = new THREE.Mesh(mirGeo, mirrorMat);
+      frontMirror.position.x = PARAMS.rubyLength / 2 + 0.015;
+      rubyAssemblyGroup.add(frontMirror);
+
+      // Stepped stainless steel crystal holder (matching photo 1)
+      const collarGeo = new THREE.CylinderGeometry(PARAMS.rubyRadius + 0.14, PARAMS.rubyRadius + 0.14, 0.42, 32);
+      collarGeo.rotateZ(Math.PI / 2);
+      const collar = new THREE.Mesh(collarGeo, steelMat);
+      collar.position.x = -PARAMS.rubyLength / 2 - 0.22;
+      rubyAssemblyGroup.add(collar);
+
+      const midFlangeGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.24, 36);
+      midFlangeGeo.rotateZ(Math.PI / 2);
+      const midFlange = new THREE.Mesh(midFlangeGeo, steelMat);
+      midFlange.position.x = -PARAMS.rubyLength / 2 - 0.56;
+      rubyAssemblyGroup.add(midFlange);
+
+      const stemHolderGeo = new THREE.CylinderGeometry(0.36, 0.36, 1.15, 28);
+      stemHolderGeo.rotateZ(Math.PI / 2);
+      const stemHolder = new THREE.Mesh(stemHolderGeo, steelMat);
+      stemHolder.position.x = -PARAMS.rubyLength / 2 - 1.2;
+      rubyAssemblyGroup.add(stemHolder);
+
+      const rearDiscGeo = new THREE.CylinderGeometry(1.05, 1.05, 0.16, 40);
+      rearDiscGeo.rotateZ(Math.PI / 2);
+      const rearDisc = new THREE.Mesh(rearDiscGeo, steelMat);
+      rearDisc.position.x = -PARAMS.rubyLength / 2 - 1.82;
+      rubyAssemblyGroup.add(rearDisc);
+      rootGroup.add(rubyAssemblyGroup);
+
+      // 5. VOLUMETRIC GAUSSIAN LASER BEAM + DIFFUSE GLOW (single unified GLSL shader, zero hard edges or disc rims)
+      beamGroup = new THREE.Group();
+      const beamStartX = PARAMS.rubyLength / 2 + 0.03;
+      const beamMaxR = 2.35;
+
+      beamShaderMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.FrontSide,
+        uniforms: {
+          uOpacity: { value: 0.0 },
+          uDiffuseOpacity: { value: 0.0 },
+          uWaistStart: { value: PARAMS.rubyRadius * 0.42 },
+          uWaistEnd: { value: 0.55 },
+          uBeamLength: { value: PARAMS.beamLength },
+        },
+        vertexShader: `
+          varying vec3 vLocalPos;
+          varying vec3 vCamLocal;
+          void main() {
+            vLocalPos = position;
+            vec4 camWorld = vec4(cameraPosition, 1.0);
+            vCamLocal = (inverse(modelMatrix) * camWorld).xyz;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uOpacity;
+          uniform float uDiffuseOpacity;
+          uniform float uWaistStart;
+          uniform float uWaistEnd;
+          uniform float uBeamLength;
+          varying vec3 vLocalPos;
+          varying vec3 vCamLocal;
+
+          void main() {
+            if (uOpacity <= 0.001 && uDiffuseOpacity <= 0.001) discard;
+            // March forward from front-face fragment into the beam volume
+            vec3 ro = vLocalPos;
+            vec3 rd = normalize(vLocalPos - vCamLocal);
+
+            float a = rd.y * rd.y + rd.z * rd.z;
+            float b = ro.y * rd.y + ro.z * rd.z;
+            float tClosest = a > 1e-6 ? max(0.0, -b / a) : 0.0;
+            vec3 pClosest = ro + rd * tClosest;
+
+            float uRaw = (pClosest.x + uBeamLength * 0.5) / uBeamLength;
+            if (uRaw < 0.0 || uRaw > 1.0) discard;
+            float u = clamp(uRaw, 0.0, 1.0);
+            float r2 = pClosest.y * pClosest.y + pClosest.z * pClosest.z;
+
+            // 1. Tight coherent TEM00 Gaussian beam
+            float w = mix(uWaistStart, uWaistEnd, u);
+            float gauss = exp(-2.0 * r2 / (w * w));
+
+            // 2. Wide diverging spontaneous-emission Gaussian glow
+            float wDiff = mix(0.32, 1.45, u);
+            float diffGauss = exp(-2.0 * r2 / (wDiff * wDiff)) / (1.0 + u * 1.8);
+
+            float endFade = smoothstep(0.0, 0.03, u) * smoothstep(1.0, 0.93, u);
+            float laserInt = gauss * endFade * uOpacity;
+            float diffInt = diffGauss * endFade * uDiffuseOpacity;
+
+            vec3 deepRed = vec3(0.95, 0.06, 0.24);
+            vec3 hotCore = vec3(1.0, 0.72, 0.78);
+            vec3 laserCol = mix(deepRed, hotCore, pow(gauss, 2.5));
+            vec3 diffCol = vec3(0.98, 0.35, 0.50);
+
+            vec3 finalCol = laserCol * laserInt + diffCol * diffInt;
+            float totalAlpha = clamp(laserInt + diffInt, 0.0, 1.0);
+            gl_FragColor = vec4(finalCol, totalAlpha);
+          }
+        `,
+      });
+
+      const beamVolGeo = new THREE.CylinderGeometry(beamMaxR, beamMaxR, PARAMS.beamLength, 32, 1, false);
+      beamVolGeo.rotateZ(Math.PI / 2);
+      const beamVolMesh = new THREE.Mesh(beamVolGeo, beamShaderMat);
+      beamVolMesh.position.x = beamStartX + PARAMS.beamLength / 2;
+      beamGroup.add(beamVolMesh);
+      rootGroup.add(beamGroup);
+
+      // 6. PHYSICAL 3D TARGET SCREEN (at end of beam)
+      targetGroup = new THREE.Group();
+      const targetX = PARAMS.rubyLength / 2 + PARAMS.beamLength + 0.14;
+      const plateGeo = new THREE.BoxGeometry(0.14, 4.4, 4.4);
+      const plateMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85, metalness: 0.15 });
+      const plate = new THREE.Mesh(plateGeo, plateMat);
+      plate.position.set(targetX, 0, 0);
+      targetGroup.add(plate);
+
+      const standGeo = new THREE.CylinderGeometry(0.12, 0.16, 1.4, 16);
+      const stand = new THREE.Mesh(standGeo, steelMat);
+      stand.position.set(targetX, -2.55, 0);
+      targetGroup.add(stand);
+
+      // Smooth Gaussian radial texture for the 3D Target Screen spot
+      const spotTexCanvas = document.createElement("canvas");
+      spotTexCanvas.width = 256;
+      spotTexCanvas.height = 256;
+      const stCtx = spotTexCanvas.getContext("2d");
+      const stImg = stCtx.createImageData(256, 256);
+      for (let py = 0; py < 256; py++) {
+        for (let px = 0; px < 256; px++) {
+          const dx = (px - 127.5) / 127.5;
+          const dy = (py - 127.5) / 127.5;
+          const r2 = dx * dx + dy * dy;
+          // True TEM00 Gaussian falloff: exp(-2 * r^2 / w^2), w = 0.52
+          const g = Math.exp(-2.0 * r2 / (0.52 * 0.52));
+          const idx = (py * 256 + px) * 4;
+          stImg.data[idx] = 255;
+          stImg.data[idx + 1] = Math.round(40 + 210 * Math.pow(g, 2.2));
+          stImg.data[idx + 2] = Math.round(80 + 170 * Math.pow(g, 2.2));
+          stImg.data[idx + 3] = Math.round(255 * g);
+        }
+      }
+      stCtx.putImageData(stImg, 0, 0);
+      const spotTex = new THREE.CanvasTexture(spotTexCanvas);
+
+      targetSpotMat = new THREE.MeshBasicMaterial({
+        map: spotTex, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const spotGeo = new THREE.PlaneGeometry(4.2, 4.2);
+      spotGeo.rotateY(-Math.PI / 2);
+      const targetSpot = new THREE.Mesh(spotGeo, targetSpotMat);
+      targetSpot.position.set(targetX - 0.08, 0, 0);
+      targetGroup.add(targetSpot);
+      rootGroup.add(targetGroup);
+
+      // Register floating label anchors (exact component point + offset label pill)
+      const tCrest = Math.min(0.85, Math.max(0.15, Math.round(PARAMS.coilTurns * 0.55) / PARAMS.coilTurns));
+      const coilCrestPt = helixCurve.getPoint(tCrest);
+
+      labelAnchors = [
+        {
+          key: "ruby", group: rubyAssemblyGroup,
+          anchor: new THREE.Vector3(-0.2, PARAMS.rubyRadius * 0.85, 0.15),
+          label: new THREE.Vector3(-0.5, PARAMS.housingRadius + 1.15, 0.65),
+          text: "Ruby Rod"
+        },
+        {
+          key: "mirrorRear", group: rubyAssemblyGroup,
+          anchor: new THREE.Vector3(-PARAMS.rubyLength / 2, -PARAMS.rubyRadius * 0.75, 0.25),
+          label: new THREE.Vector3(-PARAMS.rubyLength / 2 - 0.85, -PARAMS.housingRadius - 0.65, 1.0),
+          text: "100% Mirror"
+        },
+        {
+          key: "mirrorFront", group: rubyAssemblyGroup,
+          anchor: new THREE.Vector3(PARAMS.rubyLength / 2, -PARAMS.rubyRadius * 0.75, 0.25),
+          label: new THREE.Vector3(PARAMS.rubyLength / 2 + 0.45, -PARAMS.housingRadius - 0.85, 0.85),
+          text: "95% Mirror"
+        },
+        {
+          key: "coil", group: coilGroup,
+          anchor: coilCrestPt,
+          label: new THREE.Vector3(coilCrestPt.x + 0.45, PARAMS.housingRadius + 1.15, 0.85),
+          text: "Xenon Flashlamp"
+        },
+        {
+          key: "housing", group: housingGroup,
+          anchor: new THREE.Vector3(-0.6, PARAMS.housingRadius, -0.35),
+          label: new THREE.Vector3(-1.8, PARAMS.housingRadius + 1.25, -0.55),
+          text: "Aluminum Cavity"
+        },
+        {
+          key: "beam", group: beamGroup,
+          anchor: new THREE.Vector3(PARAMS.rubyLength / 2 + 2.8, 0.0, 0.0),
+          label: new THREE.Vector3(PARAMS.rubyLength / 2 + 2.9, 1.25, 0.0),
+          text: "694.3 nm Beam"
+        },
+      ];
+      rebuildLabelDOM();
+      applyExplode(currentExplode);
+      drawBeamProfile(0);
+      drawOscilloscope(1);
+    }
+
+    // =========================================================================
+    // EXPLODE / CUTAWAY / LABELS / PULSE ANIMATION
+    // =========================================================================
+    let targetExplode = 0;
+    let currentExplode = 0;
+    let selectedPart = null;
+
+    function applyExplode(t) {
+      const d = PARAMS.explodeDistance * t;
+      housingGroup.position.set(0, d * 0.55, -d * 0.25);
+      mountGroup.position.set(0, -d * 0.45, -d * 0.25);
+      coilGroup.position.set(0, 0, d * 0.85);
+      rubyAssemblyGroup.position.set(-d * 0.95, 0, 0);
+      beamGroup.position.set(-d * 0.95, 0, 0);
+    }
+
+    const labelsLayer = document.getElementById("labels-layer");
+    const leaderSvg = document.getElementById("leader-svg");
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    let labelButtons = [];
+
+    function rebuildLabelDOM() {
+      labelsLayer.innerHTML = "";
+      leaderSvg.innerHTML = "";
+      labelButtons = labelAnchors.map((item) => {
+        const el = document.createElement("button");
+        el.className = "pin-label";
+        el.textContent = item.text;
+        el.addEventListener("click", () => selectPart(item.key));
+        labelsLayer.appendChild(el);
+
+        const line = document.createElementNS(SVG_NS, "line");
+        line.setAttribute("stroke", "rgba(226, 232, 240, 0.52)");
+        line.setAttribute("stroke-width", "1.35");
+        leaderSvg.appendChild(line);
+
+        const dot = document.createElementNS(SVG_NS, "circle");
+        dot.setAttribute("r", "3.2");
+        dot.setAttribute("fill", "#f8fafc");
+        dot.setAttribute("stroke", "#0f172a");
+        dot.setAttribute("stroke-width", "1.2");
+        leaderSvg.appendChild(dot);
+
+        return { ...item, el, line, dot };
+      });
+    }
+
+    const infoCard = document.getElementById("info-card");
+    const infoTag = document.getElementById("info-tag");
+    const infoTitle = document.getElementById("info-title");
+    const infoDesc = document.getElementById("info-desc");
+
+    function selectPart(key) {
+      if (selectedPart === key) {
+        selectedPart = null;
+        infoCard.classList.add("hidden");
+      } else {
+        selectedPart = key;
+        const data = PARTS_INFO[key];
+        infoTag.textContent = data.tag;
+        infoTitle.textContent = data.title;
+        infoDesc.textContent = data.desc;
+        infoCard.classList.remove("hidden");
+      }
+      labelButtons.forEach((b) => {
+        const isSel = b.key === selectedPart;
+        b.el.classList.toggle("selected", isSel);
+        b.line.setAttribute("stroke", isSel ? "#fb7185" : "rgba(226, 232, 240, 0.52)");
+        b.line.setAttribute("stroke-width", isSel ? "1.9" : "1.35");
+        b.dot.setAttribute("fill", isSel ? "#fb7185" : "#f8fafc");
+      });
+    }
+
+    // =========================================================================
+    // PUMP ENERGY KNOB, BEAM PROFILE & 1960 MAIMAN OSCILLOSCOPE
+    // =========================================================================
+    let pumpRatio = 1.12;
+    const pumpSlider = document.getElementById("pump-slider");
+    const pumpReadout = document.getElementById("pump-readout");
+    const regimeBadge = document.getElementById("regime-badge");
+    const spotTag = document.getElementById("spot-tag");
+    const scopeGainEl = document.getElementById("scope-gain");
+    const presetChips = document.querySelectorAll(".preset-chip");
+
+    const beamCanvas = document.getElementById("beam-canvas");
+    const beamCtx = beamCanvas.getContext("2d");
+    const scopeCanvas = document.getElementById("scope-canvas");
+    const scopeCtx = scopeCanvas.getContext("2d");
+
+    function updatePumpUI() {
+      pumpReadout.textContent = `${pumpRatio.toFixed(2)}×`;
+      if (pumpRatio < 0.995) {
+        regimeBadge.textContent = "Below Threshold";
+        regimeBadge.className = "regime-badge";
+        spotTag.textContent = "Faded Diffuse Blob";
+      } else if (pumpRatio <= 1.025) {
+        regimeBadge.textContent = "Oscillation Threshold";
+        regimeBadge.className = "regime-badge thresh";
+        spotTag.textContent = "Core Forming";
+      } else {
+        regimeBadge.textContent = "Lasing (694.3 nm)";
+        regimeBadge.className = "regime-badge lasing";
+        spotTag.textContent = "Sharp Coherent Spot";
+      }
+      scopeGainEl.textContent = "Fixed Y-Scale";
+      presetChips.forEach((c) => {
+        c.classList.toggle("active", Math.abs(parseFloat(c.dataset.pump) - pumpRatio) < 0.008);
+      });
+    }
+
+    pumpSlider.addEventListener("input", (e) => {
+      pumpRatio = parseFloat(e.target.value);
+      updatePumpUI();
+      drawBeamProfile(0);
+      drawOscilloscope(1);
+    });
+
+    presetChips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        pumpRatio = parseFloat(chip.dataset.pump);
+        pumpSlider.value = pumpRatio;
+        updatePumpUI();
+        firePulse();
+      });
+    });
+
+    function drawBeamProfile(intensityEnv) {
+      const w = beamCanvas.width;
+      const h = beamCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2 - 4;
+
+      const isFiring = intensityEnv > 0.02;
+      const env = isFiring ? intensityEnv : 0.35;
+      const isLasing = pumpRatio >= 0.995;
+
+      // Exact Gaussian waist w0 (pixels) & peak normalized amplitude
+      // Below threshold: super-wide, faded Gaussian (w0 = 64 px, low peak)
+      // Above threshold: tight TEM00 Gaussian (w0 shrinks from 22 -> 10 px, bright peak)
+      let w0, peak;
+      if (!isLasing) {
+        w0 = 64;
+        peak = (0.14 + 0.16 * (pumpRatio / 1.0)) * env;
+      } else {
+        const excess = pumpRatio - 0.995;
+        w0 = Math.max(10, 24 - Math.min(excess * 11, 14));
+        peak = Math.min(1.0, 0.45 + excess * 0.65) * env;
+      }
+
+      // Render true pixel-by-pixel 2D Gaussian I(r) = peak * exp(-2 * r^2 / w0^2)
+      const img = beamCtx.createImageData(w, h);
+      const invTwoW2 = 2.0 / (w0 * w0);
+      for (let py = 0; py < h; py++) {
+        const dy = py - cy;
+        for (let px = 0; px < w; px++) {
+          const dx = px - cx;
+          const val = peak * Math.exp(-(dx * dx + dy * dy) * invTwoW2);
+          const idx = (py * w + px) * 4;
+          // Deep-red 694.3 nm colormap with warm hot-core saturation
+          img.data[idx] = Math.min(255, Math.round(5 + 250 * Math.pow(val, 0.72)));
+          img.data[idx + 1] = Math.min(255, Math.round(8 + 225 * Math.pow(val, 2.3)));
+          img.data[idx + 2] = Math.min(255, Math.round(15 + 230 * Math.pow(val, 2.1)));
+          img.data[idx + 3] = 255;
+        }
+      }
+      beamCtx.putImageData(img, 0, 0);
+
+      // Subtle reticle overlay
+      beamCtx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      beamCtx.lineWidth = 1;
+      [24, 48].forEach((r) => {
+        beamCtx.beginPath();
+        beamCtx.arc(cx, cy, r, 0, Math.PI * 2);
+        beamCtx.stroke();
+      });
+
+      // 1D Horizontal Gaussian Cross-Section Trace along the bottom
+      beamCtx.strokeStyle = isLasing ? "rgba(255, 255, 255, 0.78)" : "rgba(251, 113, 133, 0.55)";
+      beamCtx.lineWidth = 1.4;
+      beamCtx.beginPath();
+      const baseY = h - 8;
+      const maxH = 38;
+      for (let px = 12; px <= w - 12; px++) {
+        const dx = px - cx;
+        const g = peak * Math.exp(-(dx * dx) * invTwoW2);
+        const py = baseY - g * maxH;
+        if (px === 12) beamCtx.moveTo(px, py);
+        else beamCtx.lineTo(px, py);
+      }
+      beamCtx.stroke();
+    }
+
+    // Fixed-Y-Scale Oscilloscope Trace (smooth fluorescence grows gently; crossing 1.00x shoots a huge spike)
+    function evalMaimanTrace(u, p) {
+      // u in [0, 1] (~5 ms sweep): base spontaneous fluorescence curve (capped ~0.16 on fixed scale)
+      const rise = 1 - Math.exp(-u / 0.11);
+      const decay = Math.exp(-Math.max(0, u - 0.14) / 0.42);
+      const baseFluorescence = rise * decay * 0.22;
+
+      if (p < 0.995) {
+        // 0.50x - 0.98x: low, smooth fluorescence hump (no spike)
+        return baseFluorescence * (0.45 + 0.55 * p);
+      }
+
+      // Above threshold: fluorescence clamps near ~0.16 while stimulated-emission spike rockets upward
+      const excess = p - 0.995;
+      const spikePos = Math.max(0.24, 0.34 - Math.min(excess, 1.5) * 0.055);
+      const spikeWidth = 0.015 + Math.min(excess, 1.5) * 0.014;
+      const dist = u - spikePos;
+
+      // Smoothly growing spike height from 0.14 (at 1.00x) -> 0.35 (1.05x) -> 0.58 (1.12x) -> 0.84 (2.70x)
+      const spikeHeight = 0.13 + 0.72 * (1 - Math.exp(-excess * 3.8));
+
+      let spike = 0;
+      if (p >= 1.60 && u >= spikePos) {
+        // High pump (e.g. 2.70x): steep stimulated-emission burst + rapid decay tail
+        spike = spikeHeight * Math.exp(-(u - spikePos) / 0.13);
+      } else {
+        spike = spikeHeight * Math.exp(-(dist * dist) / (2 * spikeWidth * spikeWidth));
+      }
+
+      return Math.min(0.97, baseFluorescence * 0.92 + spike);
+    }
+
+    function drawOscilloscope(progress) {
+      const w = scopeCanvas.width;
+      const h = scopeCanvas.height;
+      scopeCtx.fillStyle = "#040806";
+      scopeCtx.fillRect(0, 0, w, h);
+
+      // CRT graticule grid
+      scopeCtx.strokeStyle = "rgba(52, 211, 153, 0.12)";
+      scopeCtx.lineWidth = 1;
+      for (let x = 26; x < w; x += 26) {
+        scopeCtx.beginPath(); scopeCtx.moveTo(x, 0); scopeCtx.lineTo(x, h); scopeCtx.stroke();
+      }
+      for (let y = 24; y < h; y += 24) {
+        scopeCtx.beginPath(); scopeCtx.moveTo(0, y); scopeCtx.lineTo(w, y); scopeCtx.stroke();
+      }
+
+      const maxX = Math.floor(w * Math.min(1, Math.max(0.02, progress)));
+      const baseLineY = h - 18;
+      const ampHeight = h - 42;
+
+      // Phosphor glow pass + crisp core pass
+      [
+        { lw: 4.5, col: "rgba(110, 231, 183, 0.28)" },
+        { lw: 1.8, col: "#d1fae5" },
+      ].forEach(({ lw, col }) => {
+        scopeCtx.strokeStyle = col;
+        scopeCtx.lineWidth = lw;
+        scopeCtx.beginPath();
+        for (let px = 8; px <= maxX - 8; px += 1.5) {
+          const u = (px - 8) / (w - 16);
+          const yVal = evalMaimanTrace(u, pumpRatio);
+          const py = baseLineY - yVal * ampHeight;
+          if (px === 8) scopeCtx.moveTo(px, py);
+          else scopeCtx.lineTo(px, py);
+        }
+        scopeCtx.stroke();
+      });
+    }
+
+    updatePumpUI();
+
+    // Pulse state
+    let pulseTime = -1;
+    function firePulse() {
+      pulseTime = 0;
+    }
+
+    // UI Bindings
+    const viewSelect = document.getElementById("view-select");
+    const btnFire = document.getElementById("btn-fire");
+
+    viewSelect.addEventListener("change", (e) => {
+      const mode = e.target.value;
+      if (mode === "cutaway") {
+        PARAMS.cutawayAngleDeg = 135;
+        targetExplode = 0;
+      } else if (mode === "assembled") {
+        PARAMS.cutawayAngleDeg = 0;
+        targetExplode = 0;
+      } else if (mode === "exploded") {
+        PARAMS.cutawayAngleDeg = 135;
+        targetExplode = 1;
+      }
+      buildModel();
+    });
+
+    btnFire.addEventListener("click", firePulse);
+
+    // =========================================================================
+    // OPTIONAL LIVE TUNER (?edit=1)
+    // =========================================================================
+    const isEditMode = new URLSearchParams(window.location.search).get("edit") === "1";
+    const tunerEl = document.getElementById("tuner");
+    if (isEditMode) {
+      tunerEl.classList.add("open");
+      const specs = [
+        ["rubyRadius", "Ruby Radius", 0.2, 0.8, 0.02],
+        ["rubyLength", "Ruby Length", 1.5, 5.0, 0.1],
+        ["coilRadius", "Coil Radius", 0.6, 1.4, 0.02],
+        ["coilTubeRadius", "Tube Thickness", 0.06, 0.25, 0.01],
+        ["coilTurns", "Coil Turns", 2.0, 7.0, 0.2],
+        ["housingRadius", "Housing Radius", 1.1, 2.2, 0.02],
+        ["cutawayAngleDeg", "Cutaway Deg", 0, 240, 5],
+        ["explodeDistance", "Explode Dist", 1.5, 6.0, 0.1],
+        ["metalRoughness", "Metal Roughness", 0.05, 0.7, 0.02],
+        ["rubyOpacity", "Ruby Opacity", 0.4, 1.0, 0.02],
+      ];
+      const fieldsWrap = document.getElementById("tuner-fields");
+      specs.forEach(([key, label, min, max, step]) => {
+        const row = document.createElement("div");
+        row.className = "tune-row";
+        row.innerHTML = `<label><span>${label}</span><span id="val-${key}">${PARAMS[key]}</span></label>
+          <input type="range" min="${min}" max="${max}" step="${step}" value="${PARAMS[key]}" data-key="${key}">`;
+        row.querySelector("input").addEventListener("input", (e) => {
+          PARAMS[key] = parseFloat(e.target.value);
+          document.getElementById(`val-${key}`).textContent = PARAMS[key];
+          buildModel();
+        });
+        fieldsWrap.appendChild(row);
+      });
+
+      document.getElementById("btn-copy-json").addEventListener("click", async () => {
+        await navigator.clipboard.writeText(JSON.stringify(PARAMS, null, 2));
+        document.getElementById("btn-copy-json").textContent = "Copied!";
+        setTimeout(() => (document.getElementById("btn-copy-json").textContent = "Copy PARAMS"), 1400);
+      });
+      document.getElementById("btn-reset-params").addEventListener("click", () => {
+        Object.assign(PARAMS, DEFAULT_PARAMS);
+        buildModel();
+      });
+    }
+
+    // =========================================================================
+    // ANIMATION LOOP
+    // =========================================================================
+    buildModel();
+    const clock = new THREE.Clock();
+    const tempAnchor = new THREE.Vector3();
+    const tempLabel = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // Smooth explode interpolation
+      if (Math.abs(currentExplode - targetExplode) > 0.001) {
+        currentExplode += (targetExplode - currentExplode) * Math.min(1, dt * 8);
+        applyExplode(currentExplode);
+      }
+
+      // Laser pulse timeline (~1.8s)
+      if (pulseTime >= 0) {
+        pulseTime += dt;
+        const flashFactor = 0.45 + 0.55 * (pumpRatio / 2.7);
+        // Phase 1 (0 - 0.35s): Blinding xenon flashlamp burst
+        const flashEnv = pulseTime < 0.35 ? Math.sin((pulseTime / 0.35) * Math.PI) : 0;
+        coilMat.emissiveIntensity = flashEnv * 5.2 * flashFactor;
+        flashLight.intensity = flashEnv * 32.0 * flashFactor;
+
+        // Phase 2 (0.15 - 1.45s): Spontaneous glow vs. Coherent 694.3 nm Beam
+        let beamEnv = 0;
+        if (pulseTime > 0.15 && pulseTime < 1.45) {
+          const u = (pulseTime - 0.15) / 1.3;
+          beamEnv = Math.sin(u * Math.PI) ** 0.7;
+        }
+        const isLasing = pumpRatio >= 0.995;
+        const lasingStrength = isLasing ? Math.min(1.0, 0.35 + (pumpRatio - 0.995) * 0.8) : 0.0;
+
+        rubyMat.emissiveIntensity = 0.25 + beamEnv * (isLasing ? 2.4 : 0.9);
+        beamLight.intensity = beamEnv * (isLasing ? 8.5 * lasingStrength : 1.5);
+
+        // Update 3D Target Screen Gaussian spot & match Volumetric 3D Gaussian Beam waist
+        targetSpotMat.opacity = beamEnv * (isLasing ? 0.95 : 0.34);
+        const spotScale = isLasing ? Math.max(0.24, 0.52 - (pumpRatio - 1.0) * 0.16) : 1.08;
+        targetGroup.children[2].scale.set(1, spotScale, spotScale);
+
+        beamShaderMat.uniforms.uOpacity.value = beamEnv * (isLasing ? 0.92 * lasingStrength : 0.0);
+        beamShaderMat.uniforms.uDiffuseOpacity.value = beamEnv * (isLasing ? 0.06 : 0.28 * (pumpRatio / 1.0));
+        beamShaderMat.uniforms.uWaistStart.value = PARAMS.rubyRadius * 0.42;
+        beamShaderMat.uniforms.uWaistEnd.value = spotScale * 1.15;
+
+        drawBeamProfile(beamEnv);
+        drawOscilloscope(Math.min(1, pulseTime / 1.1));
+
+        if (pulseTime > 1.55) {
+          pulseTime = -1;
+          coilMat.emissiveIntensity = 0;
+          flashLight.intensity = 0;
+          rubyMat.emissiveIntensity = 0.25;
+          beamShaderMat.uniforms.uOpacity.value = 0;
+          beamShaderMat.uniforms.uDiffuseOpacity.value = 0;
+          beamLight.intensity = 0;
+          targetSpotMat.opacity = 0;
+          drawBeamProfile(0);
+          drawOscilloscope(1);
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      // Update floating 2D labels + SVG leader lines (always on)
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      labelButtons.forEach((item) => {
+        if (item.key === "beam" && pulseTime < 0) {
+          item.el.style.display = "none";
+          item.line.style.display = "none";
+          item.dot.style.display = "none";
+          return;
+        }
+        tempAnchor.copy(item.anchor);
+        item.group.localToWorld(tempAnchor);
+        tempAnchor.project(camera);
+
+        tempLabel.copy(item.label);
+        item.group.localToWorld(tempLabel);
+        tempLabel.project(camera);
+
+        if (tempAnchor.z > 1 || tempLabel.z > 1) {
+          item.el.style.display = "none";
+          item.line.style.display = "none";
+          item.dot.style.display = "none";
+        } else {
+          const ax = (tempAnchor.x * 0.5 + 0.5) * w;
+          const ay = (-tempAnchor.y * 0.5 + 0.5) * h;
+          const lx = (tempLabel.x * 0.5 + 0.5) * w;
+          const ly = (-tempLabel.y * 0.5 + 0.5) * h;
+
+          item.el.style.display = "block";
+          item.el.style.left = `${lx}px`;
+          item.el.style.top = `${ly}px`;
+
+          item.line.style.display = "block";
+          item.line.setAttribute("x1", lx);
+          item.line.setAttribute("y1", ly);
+          item.line.setAttribute("x2", ax);
+          item.line.setAttribute("y2", ay);
+
+          item.dot.style.display = "block";
+          item.dot.setAttribute("cx", ax);
+          item.dot.setAttribute("cy", ay);
+        }
+      });
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
