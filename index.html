@@ -80,6 +80,12 @@
       box-shadow: 0 0 18px rgba(225, 29, 72, 0.35);
     }
     .btn.fire:hover { filter: brightness(1.12); }
+    select.btn {
+      padding-right: 26px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+    }
 
     .slider-inline {
       display: flex; align-items: center; gap: 7px; padding: 0 6px;
@@ -214,8 +220,8 @@
       <option value="exploded">View: Exploded</option>
     </select>
     <div class="slider-inline">
-      <span>Flash Pump: <strong id="pump-readout" style="color:#fda4af;">1.12×</strong></span>
-      <input type="range" id="pump-slider" min="0.50" max="2.70" step="0.01" value="1.12" />
+      <span>Flash Pump: <strong id="pump-readout" style="color:#fda4af;">0.75×</strong></span>
+      <input type="range" id="pump-slider" min="0.50" max="2.70" step="0.01" value="0.75" />
     </div>
     <button class="btn fire" id="btn-fire">Fire Pulse</button>
   </div>
@@ -825,7 +831,7 @@
     // =========================================================================
     // PUMP ENERGY KNOB & 1960 MAIMAN OSCILLOSCOPE
     // =========================================================================
-    let pumpRatio = 1.12;
+    let pumpRatio = 0.75;
     const pumpSlider = document.getElementById("pump-slider");
     const pumpReadout = document.getElementById("pump-readout");
     const regimeBadge = document.getElementById("regime-badge");
